@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Generated data files
+meals.json
+recipes.db
+
+# macOS
+.DS_Store
+
+# Streamlit
+.streamlit/
