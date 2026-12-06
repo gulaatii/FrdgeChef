@@ -139,6 +139,14 @@ def _significant_words(text: str) -> set[str]:
 
 # ── Core matching logic ───────────────────────────────────────────────────────
 
+def _stem(word: str) -> str:
+    """Simple suffix stripping to normalise plurals/common suffixes."""
+    for suffix in ("oes", "es", "s"):
+        if word.endswith(suffix) and len(word) - len(suffix) > 2:
+            return word[: -len(suffix)]
+    return word
+
+
 def _fuzzy_match(user_ingredient: str, recipe_ingredient: str) -> bool:
     """True when user_ingredient plausibly covers recipe_ingredient."""
     u = user_ingredient.lower().strip()
@@ -148,9 +156,9 @@ def _fuzzy_match(user_ingredient: str, recipe_ingredient: str) -> bool:
     if u in r or r in u:
         return True
 
-    # Word-overlap check (ignores measures / modifiers)
-    u_words = _significant_words(u)
-    r_words = _significant_words(r)
+    # Word-overlap check (ignores measures / modifiers), with stem normalisation
+    u_words = {_stem(w) for w in _significant_words(u)}
+    r_words = {_stem(w) for w in _significant_words(r)}
     if u_words and r_words and u_words & r_words:
         return True
 
@@ -232,24 +240,18 @@ def filter_and_match(
         if not req_ing:
             continue
 
-        matched, missing = _check_ingredients(user_ingredients, req_ing)
+        matched, _ = _check_ingredients(user_ingredients, req_ing)
         ratio = len(matched) / len(req_ing)
 
-        if ratio == 1.0:
-            match_type = "full"
-        elif ratio >= 0.25:
-            match_type = "partial"
-        else:
+        if ratio < 1.0:
             continue
 
         results.append({
             **meal,
-            "match_type":          match_type,
-            "missing_ingredients": missing,
-            "match_ratio":         ratio,
+            "match_type":          "full",
+            "missing_ingredients": [],
+            "match_ratio":         1.0,
         })
 
-    results.sort(
-        key=lambda r: (0 if r["match_type"] == "full" else 1, len(r["missing_ingredients"]))
-    )
+    results.sort(key=lambda r: r.get("name", ""))
     return results

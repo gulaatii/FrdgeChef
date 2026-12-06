@@ -258,9 +258,6 @@ else:
             "Try adding more ingredients, relaxing filters, or checking the equipment list."
         )
     else:
-        full_count    = sum(1 for r in merged if r["match_type"] == "full")
-        partial_count = len(merged) - full_count
-
         # Source breakdown
         src_counts: dict[str, int] = {}
         for r in merged:
@@ -272,8 +269,7 @@ else:
         )
 
         st.subheader(
-            f"🍽️ {len(merged):,} match{'es' if len(merged) != 1 else ''}  "
-            f"— {full_count} full, {partial_count} partial"
+            f"🍽️ {len(merged):,} match{'es' if len(merged) != 1 else ''}"
         )
         if src_str:
             st.caption(f"Sources: {src_str}")
@@ -286,15 +282,13 @@ else:
         }
 
         for recipe in merged:
-            is_full  = recipe["match_type"] == "full"
-            badge    = "✅ Full match" if is_full else "⚠️ Partial match"
             src_tag  = SOURCE_BADGE.get(recipe.get("source", ""), "")
             expander_label = (
-                f"{badge}  —  **{recipe['name']}**  "
+                f"✅  **{recipe['name']}**  "
                 f"| {recipe.get('cuisine', '')}  | {recipe.get('category', '')}  {src_tag}"
             )
 
-            with st.expander(expander_label, expanded=is_full and len(merged) <= 3):
+            with st.expander(expander_label, expanded=len(merged) <= 3):
                 img_col, info_col = st.columns([1, 2], gap="large")
 
                 with img_col:
@@ -314,11 +308,6 @@ else:
                     if tags:
                         st.markdown(" ".join(f"`{t}`" for t in tags))
 
-                    if recipe["missing_ingredients"]:
-                        st.warning(
-                            "**Missing ingredients:**  \n"
-                            + ",  ".join(recipe["missing_ingredients"])
-                        )
 
                     cal = recipe.get("calories") or 0
                     if cal > 0:
