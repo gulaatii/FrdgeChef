@@ -7,7 +7,6 @@ venv/
 env/
 
 # Generated data files
-meals.json
 recipes.db
 
 # macOS
