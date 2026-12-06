@@ -1,0 +1,19 @@
+[project]
+name = "fridgechef"
+version = "0.1.0"
+description = "Streamlit app that suggests recipes from the ingredients and equipment you have."
+readme = "README.md"
+requires-python = ">=3.10"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+# Column-aligned assignments/dicts are used deliberately throughout.
+ignore = ["E221", "E241", "E272"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -14,3 +14,10 @@ recipes.db
 
 # Streamlit
 .streamlit/
+
+# Tooling / local
+.pytest_cache/
+.ruff_cache/
+.claude/
+recipes.db-wal
+recipes.db-shm

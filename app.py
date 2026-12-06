@@ -3,9 +3,11 @@ app.py — FridgeChef Streamlit UI.
 """
 import streamlit as st
 
+import db_fetcher
 from fetcher import fetch_all_meals, load_cache, save_cache
 from matcher import filter_and_match
-import db_fetcher
+
+_SOURCE_LABELS = {"allrecipes": "AllRecipes", "recipenlg": "RecipeNLG", "mealdb": "MealDB"}
 
 # ── Page config ───────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -117,7 +119,7 @@ with st.sidebar:
         st.caption(f"**{stats['total']:,}** recipes indexed")
         by_src = stats.get("by_source", {})
         for src, cnt in sorted(by_src.items(), key=lambda x: -x[1]):
-            src_label = {"allrecipes": "AllRecipes", "recipenlg": "RecipeNLG", "mealdb": "MealDB"}.get(src, src)
+            src_label = _SOURCE_LABELS.get(src, src)
             st.caption(f"  • {src_label}: {cnt:,}")
         if stats.get("updated_at"):
             st.caption(f"Last indexed: {stats['updated_at'][:19].replace('T', ' ')}")
@@ -196,7 +198,7 @@ def _render_ingredient_tags() -> None:
     for row_start in range(0, len(items), 6):
         row_items = items[row_start: row_start + 6]
         cols = st.columns(len(row_items))
-        for col, ing in zip(cols, row_items):
+        for col, ing in zip(cols, row_items, strict=True):
             with col:
                 if st.button(f"{ing}  ×", key=f"rm_ing_{ing}", use_container_width=True):
                     st.session_state.ingredients.remove(ing)
@@ -248,9 +250,7 @@ else:
             merged.append(r)
 
     # Re-sort after merge
-    merged.sort(
-        key=lambda r: (0 if r["match_type"] == "full" else 1, len(r["missing_ingredients"]))
-    )
+    merged.sort(key=lambda r: r["name"].lower())
 
     if not merged:
         st.info(

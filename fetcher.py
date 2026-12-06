@@ -3,9 +3,9 @@ fetcher.py — MealDB API fetching and local cache management.
 """
 import json
 import time
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Optional
 
 import requests
 
@@ -131,10 +131,12 @@ def _normalize(meal_detail: dict, category: str) -> dict:
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def _get(session: requests.Session, url: str, retries: int = 5, timeout: int = 10) -> requests.Response:
+def _get(
+    session: requests.Session, url: str, retries: int = 5, timeout: int = 10
+) -> requests.Response:
     """GET with exponential back-off on 429 / 5xx."""
     delay = 2.0
-    for attempt in range(retries):
+    for _attempt in range(retries):
         resp = session.get(url, timeout=timeout)
         if resp.status_code == 429 or resp.status_code >= 500:
             time.sleep(delay)
@@ -147,7 +149,7 @@ def _get(session: requests.Session, url: str, retries: int = 5, timeout: int = 1
 
 
 def fetch_all_meals(
-    progress_cb: Optional[Callable[[float, str], None]] = None
+    progress_cb: Callable[[float, str], None] | None = None
 ) -> list[dict]:
     """Fetch every recipe from MealDB and return normalized list."""
     session = requests.Session()
@@ -183,7 +185,7 @@ def fetch_all_meals(
     return meals
 
 
-def load_cache() -> tuple[list[dict], Optional[str]]:
+def load_cache() -> tuple[list[dict], str | None]:
     """Load meals from local cache. Returns (meals, updated_at_iso_str | None)."""
     if CACHE_FILE.exists():
         try:

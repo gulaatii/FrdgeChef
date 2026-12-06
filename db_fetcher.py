@@ -13,9 +13,9 @@ import os
 import re
 import sqlite3
 import tempfile
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Optional
 
 import pandas as pd
 import requests
@@ -88,7 +88,8 @@ def _parse_list(val) -> list[str]:
     val = val.strip()
     if val.startswith("c(") and val.endswith(")"):
         try:
-            return [str(s).strip() for s in ast.literal_eval("[" + val[2:-1] + "]") if str(s).strip()]
+            items = ast.literal_eval("[" + val[2:-1] + "]")
+            return [str(s).strip() for s in items if str(s).strip()]
         except Exception:
             pass
     if val.startswith("["):
@@ -150,7 +151,7 @@ def _words_for_indexing(ingredients: list[str]) -> set[str]:
 
 # ── Normalisation ─────────────────────────────────────────────────────────────
 
-def _normalise_allrecipes(row: dict, idx: int) -> Optional[dict]:
+def _normalise_allrecipes(row: dict, idx: int) -> dict | None:
     """Normalise a row from Shengtao/recipe (AllRecipes scrape, 32K rows)."""
     from fetcher import _infer_equipment
     name = str(row.get("title") or "").strip()
@@ -176,7 +177,9 @@ def _normalise_allrecipes(row: dict, idx: int) -> Optional[dict]:
 
     def _f(v) -> float:
         try:
-            return round(float(v), 1) if v is not None and str(v).strip() not in ("", "nan") else 0.0
+            if v is None or str(v).strip() in ("", "nan"):
+                return 0.0
+            return round(float(v), 1)
         except (ValueError, TypeError):
             return 0.0
 
@@ -210,8 +213,8 @@ def _normalise_allrecipes(row: dict, idx: int) -> Optional[dict]:
     }
 
 
-def _normalise_nlg(row: dict, idx: int) -> Optional[dict]:
-    from fetcher import _infer_equipment, _infer_dietary_tags
+def _normalise_nlg(row: dict, idx: int) -> dict | None:
+    from fetcher import _infer_dietary_tags, _infer_equipment
     title = str(row.get("title") or "").strip()
     if not title:
         return None
@@ -268,7 +271,9 @@ def _insert_batch(conn: sqlite3.Connection, batch: list[dict]) -> None:
         for word in _words_for_indexing(r["_ing_list"])
         if word
     ]
-    conn.executemany("INSERT OR IGNORE INTO recipes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", recipe_rows)
+    conn.executemany(
+        "INSERT OR IGNORE INTO recipes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", recipe_rows
+    )
     conn.executemany("INSERT OR IGNORE INTO ingredient_words VALUES (?,?)", word_rows)
     conn.commit()
 
@@ -283,8 +288,8 @@ def _download_csv_pandas(url: str) -> pd.DataFrame:
 def _stream_large_csv(
     url: str,
     chunksize: int = 5_000,
-    progress_cb: Optional[Callable[[int, str], None]] = None,
-) -> "Generator[pd.DataFrame, None, None]":
+    progress_cb: Callable[[int, str], None] | None = None,
+) -> Iterator[pd.DataFrame]:
     """
     Stream a large CSV (multiple GB) to a temp file, then yield DataFrames
     in chunks via pandas — correctly handles quoted multi-line fields.
@@ -339,7 +344,7 @@ def get_stats() -> dict:
 
 def download_and_index(
     sources: list[str] = ("allrecipes", "recipenlg"),
-    progress_cb: Optional[Callable[[float, str], None]] = None,
+    progress_cb: Callable[[float, str], None] | None = None,
 ) -> int:
     """Download and index recipe datasets. Returns total recipes inserted."""
     conn = open_db()
@@ -457,8 +462,11 @@ def match_from_db(
     limit: int = 60,
 ) -> list[dict]:
     from matcher import (
-        _significant_words, _SYNONYMS, _has_equipment,
-        _check_ingredients, _FILTER_TAG_MAP,
+        _FILTER_TAG_MAP,
+        _SYNONYMS,
+        _check_ingredients,
+        _has_equipment,
+        _significant_words,
     )
 
     if not user_ingredients:
@@ -528,9 +536,8 @@ def match_from_db(
             continue
         if user_equipment and not _has_equipment(user_equipment, req_eq):
             continue
-        matched, missing = _check_ingredients(user_ingredients, req_ing)
-        ratio = len(matched) / len(req_ing)
-        if ratio < 0.25:
+        _, missing = _check_ingredients(user_ingredients, req_ing)
+        if missing:
             continue
         results.append({
             "id": row[0], "name": row[1], "category": row[2] or "",
@@ -541,10 +548,7 @@ def match_from_db(
             "fat_g": row[9] or 0, "carbs_g": row[10] or 0,
             "instructions": row[11] or "", "thumbnail_url": row[12] or "",
             "source": row[13] or "",
-            "match_type": "full" if ratio == 1.0 else "partial",
-            "missing_ingredients": missing, "match_ratio": ratio,
         })
 
-    results.sort(key=lambda r: (0 if r["match_type"] == "full" else 1,
-                                 len(r["missing_ingredients"])))
+    results.sort(key=lambda r: r["name"])
     return results[:limit]

@@ -141,7 +141,9 @@ def _significant_words(text: str) -> set[str]:
 
 def _stem(word: str) -> str:
     """Simple suffix stripping to normalise plurals/common suffixes."""
-    for suffix in ("oes", "es", "s"):
+    if word.endswith("oes") and len(word) > 4:  # tomatoes -> tomato
+        return word[:-2]
+    for suffix in ("es", "s"):
         if word.endswith(suffix) and len(word) - len(suffix) > 2:
             return word[: -len(suffix)]
     return word
@@ -209,13 +211,11 @@ def filter_and_match(
     active_filters: list[str],
 ) -> list[dict]:
     """
-    Score every meal against the user's inputs.
+    Return the meals the user can cook right now, sorted by name.
 
-    Returns a sorted list of matching recipes (dicts with extra keys):
-        match_type          "full" | "partial"
-        missing_ingredients list[str]
-        match_ratio         float 0–1
-    Full matches come first; partials sorted by fewest missing ingredients.
+    A meal qualifies only if it passes the dietary filters, every piece of
+    required equipment is available (when the user listed any), and every
+    required ingredient is covered by something the user has.
     """
     if not user_ingredients:
         return []
@@ -240,18 +240,11 @@ def filter_and_match(
         if not req_ing:
             continue
 
-        matched, _ = _check_ingredients(user_ingredients, req_ing)
-        ratio = len(matched) / len(req_ing)
-
-        if ratio < 1.0:
+        _, missing = _check_ingredients(user_ingredients, req_ing)
+        if missing:
             continue
 
-        results.append({
-            **meal,
-            "match_type":          "full",
-            "missing_ingredients": [],
-            "match_ratio":         1.0,
-        })
+        results.append(meal)
 
     results.sort(key=lambda r: r.get("name", ""))
     return results
